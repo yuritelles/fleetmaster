@@ -1,0 +1,1776 @@
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { initializeApp } from 'firebase/app';
+import { 
+  getAuth, 
+  signInWithCustomToken, 
+  signInAnonymously, 
+  onAuthStateChanged 
+} from 'firebase/auth';
+import { 
+  getFirestore, 
+  collection, 
+  doc, 
+  addDoc, 
+  updateDoc, 
+  deleteDoc, 
+  onSnapshot
+} from 'firebase/firestore';
+import { 
+  Truck, 
+  Container, 
+  Calendar, 
+  Search, 
+  Menu, 
+  Bell, 
+  MapPin, 
+  Clock, 
+  MoreHorizontal, 
+  ChevronLeft, 
+  ChevronRight,
+  Filter,
+  X,
+  User,
+  Save,
+  Check,
+  Plus,
+  Trash2,
+  Edit2,
+  Users,
+  LayoutGrid,
+  Phone,
+  MessageCircle,
+  AlertTriangle,
+  ArrowRight,
+  Weight,
+  ChevronDown,
+  Layers,
+  Moon,
+  Sun,
+  Camera,
+  Upload,
+  Wrench,
+  Package,
+  PlayCircle,
+  FileText, 
+  Flame, 
+  QrCode, 
+  Loader2,
+  FileUp // Ícone para Importar
+} from 'lucide-react';
+
+// --- INITIAL DATA (Moved to top to prevent ReferenceError) ---
+const INITIAL_HORSES = [
+  { id: 'h1', plate: 'CAV-1234', model: 'R450', brand: 'Scania', status: 'active', color: '#FFFFFF' },
+  { id: 'h2', plate: 'CAV-9876', model: 'Actros 2651', brand: 'Mercedes', status: 'maintenance', color: '#94a3b8' },
+  { id: 'h3', plate: 'CAV-5678', model: 'Constellation', brand: 'Volkswagen', status: 'active', color: '#dc2626' },
+  { id: 'h4', plate: 'CAV-9012', model: 'R540', brand: 'Scania', status: 'active', color: '#2563eb' },
+  { id: 'h5', plate: 'CAV-3456', model: 'Atego', brand: 'Mercedes', status: 'idle', color: '#FFFFFF' },
+  { id: 'h6', plate: 'CAV-7890', model: 'Delivery', brand: 'Volkswagen', status: 'active', color: '#16a34a' },
+];
+
+const INITIAL_TRAILERS = [
+  { id: 'tr1', plate: 'CAR-1111', type: 'Gaiola Aberta', capacity: '1080 P13', color: '#FFFFFF', status: 'active' },
+  { id: 'tr2', plate: 'CAR-2222', type: 'Gaiola Aberta', capacity: '1080 P13', color: '#1e293b', status: 'active' },
+  { id: 'tr3', plate: 'CAR-3333', type: 'Gaiola Fechada', capacity: '840 P13', color: '#2563eb', status: 'maintenance' },
+  { id: 'tr4', plate: 'CAR-4444', type: 'Prancha', capacity: '60 ton', color: '#d97706', status: 'active' },
+  { id: 'tr5', plate: 'CAR-5555', type: 'Granel (Tanque)', capacity: '32 ton', color: '#FFFFFF', status: 'idle' },
+];
+
+const INITIAL_DRIVERS = [
+  { id: 'd1', name: "Carlos Silva", status: 'active', phone: '(11) 99999-1111', photo: null },
+  { id: 'd2', name: "Ana Paula", status: 'active', phone: '(11) 99999-2222', photo: null },
+  { id: 'd3', name: "Roberto Santos", status: 'active', phone: '(11) 99999-3333', photo: null },
+  { id: 'd4', name: "Fernanda Oliveira", status: 'active', phone: '(11) 99999-4444', photo: null },
+  { id: 'd5', name: "Ricardo Souza", status: 'active', phone: '(11) 99999-5555', photo: null },
+  { id: 'd6', name: "Paulo Mendes", status: 'active', phone: '(11) 99999-6666', photo: null },
+  { id: 'd7', name: "Lucas Lima", status: 'active', phone: '(11) 99999-7777', photo: null },
+  { id: 'd8', name: "Mariana Costa", status: 'on-leave', phone: '(11) 99999-8888', photo: null },
+  { id: 'd9', name: "João Pedro", status: 'active', phone: '(11) 99999-9999', photo: null }
+];
+
+const INITIAL_TRIPS = [
+  { id: 'trip1', truckId: 'h1', trailerId: 'tr1', start: new Date(2023, 9, 23, 8, 0), end: new Date(2023, 9, 25, 14, 0), origin: 'São Paulo, SP', dest: 'Rio de Janeiro, RJ', cargo: 'GLP P13 Cheio', driver: 'Carlos Silva', status: 'completed', nfe: '35231012345678901234550010000123451001234567', cargoValue: '150000', weight: '14000', cylinders: '1000' },
+  { id: 'trip2', truckId: 'h1', trailerId: 'tr1', start: new Date(2023, 9, 27, 6, 0), end: new Date(2023, 9, 29, 18, 0), origin: 'Rio de Janeiro, RJ', dest: 'Vitória, ES', cargo: 'Vasilhames Vazios', driver: 'Ana Paula', status: 'in-transit', nfe: '35231098765432109876550010000987651009876543', cargoValue: '50000', weight: '8000', cylinders: '1000' },
+  { id: 'trip3', truckId: 'h2', trailerId: 'tr2', start: new Date(2023, 9, 24, 10, 0), end: new Date(2023, 9, 24, 16, 0), origin: 'Manutenção', dest: 'Oficina Central', cargo: 'N/A', driver: 'Roberto Santos', status: 'maintenance' },
+  { id: 'trip4', truckId: 'h3', trailerId: 'tr3', start: new Date(2023, 9, 23, 5, 0), end: new Date(2023, 9, 26, 12, 0), origin: 'Curitiba, PR', dest: 'Porto Alegre, RS', cargo: 'Grãos', driver: 'Fernanda Oliveira', status: 'completed' },
+  { id: 'trip5', truckId: 'h3', trailerId: 'tr3', start: new Date(2023, 9, 28, 8, 0), end: new Date(2023, 9, 30, 20, 0), origin: 'Porto Alegre, RS', dest: 'Florianópolis, SC', cargo: 'GLP P13', driver: 'Ricardo Souza', status: 'scheduled' },
+  { id: 'trip6', truckId: 'h4', trailerId: 'tr4', start: new Date(2023, 9, 25, 0, 0), end: new Date(2023, 9, 28, 23, 0), origin: 'Belo Horizonte, MG', dest: 'Salvador, BA', cargo: 'GLP P13', driver: 'Paulo Mendes', status: 'in-transit', nfe: '35231011223344556677550010000112231001122334', cargoValue: '200000', weight: '28000', cylinders: '1080' },
+  { id: 'trip7', truckId: 'h6', trailerId: 'tr5', start: new Date(2023, 9, 24, 14, 0), end: new Date(2023, 9, 26, 10, 0), origin: 'Brasília, DF', dest: 'Goiânia, GO', cargo: 'GLP Granel', driver: 'Lucas Lima', status: 'completed' },
+];
+
+const COLORS = ['#FFFFFF', '#94a3b8', '#1e293b', '#dc2626', '#2563eb', '#16a34a', '#d97706', '#7c3aed'];
+
+// --- FIREBASE SETUP ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+// --- HELPERS ---
+const getContrastColor = (hexColor) => {
+  if (!hexColor) return 'black';
+  const r = parseInt(hexColor.substr(1, 2), 16);
+  const g = parseInt(hexColor.substr(3, 2), 16);
+  const b = parseInt(hexColor.substr(5, 2), 16);
+  const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+  return yiq >= 128 ? 'black' : 'white';
+};
+
+const formatDate = (date) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(date);
+const formatTime = (date) => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(date);
+const formatFullDate = (date) => new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+const formatDateTime = (date) => new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+
+const snapTo15Minutes = (date) => {
+  const ms = 1000 * 60 * 15; 
+  return new Date(Math.round(date.getTime() / ms) * ms);
+};
+
+const maskPhone = (value) => {
+  if (!value) return "";
+  value = value.replace(/\D/g, "");
+  if (value.length > 11) value = value.slice(0, 11);
+  value = value.replace(/^(\d{2})(\d)/g, "($1) $2");
+  value = value.replace(/(\d)(\d{4})$/, "$1-$2");
+  return value;
+};
+
+const getStatusColor = (status, isDark) => {
+  switch (status) {
+    case 'completed': return isDark ? 'bg-emerald-900/30 border-emerald-700 text-emerald-300' : 'bg-emerald-100 border-emerald-300 text-emerald-900';
+    case 'in-transit': return isDark ? 'bg-blue-900/30 border-blue-700 text-blue-300' : 'bg-blue-100 border-blue-300 text-blue-900';
+    case 'scheduled': return isDark ? 'bg-indigo-900/30 border-indigo-700 text-indigo-300' : 'bg-indigo-100 border-indigo-300 text-indigo-900';
+    case 'loading': return isDark ? 'bg-amber-900/30 border-amber-700 text-amber-300' : 'bg-amber-100 border-amber-300 text-amber-900';
+    case 'maintenance': return isDark ? 'bg-gray-800 border-gray-600 text-gray-300' : 'bg-gray-100 border-gray-300 text-gray-900';
+    case 'active': return isDark ? 'bg-emerald-900/30 text-emerald-300 border-emerald-700' : 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    case 'idle': return isDark ? 'bg-amber-900/30 text-amber-300 border-amber-700' : 'bg-amber-100 text-amber-800 border-amber-200';
+    case 'on-leave': return isDark ? 'bg-red-900/30 text-red-300 border-red-700' : 'bg-red-100 text-red-800 border-red-200';
+    case 'new': return isDark ? 'bg-blue-900/20 border-blue-500 text-blue-300 opacity-70 border-dashed border-2' : 'bg-blue-200 border-blue-400 text-blue-800 opacity-70 border-dashed border-2'; 
+    default: return isDark ? 'bg-gray-800 border-gray-600 text-gray-300' : 'bg-gray-100 border-gray-200 text-gray-900';
+  }
+};
+
+const getStatusLabel = (status) => {
+  switch (status) {
+    case 'completed': return 'Concluído';
+    case 'in-transit': return 'Em Trânsito';
+    case 'scheduled': return 'Agendado';
+    case 'loading': return 'Carregando';
+    case 'maintenance': return 'Manutenção';
+    case 'active': return 'Ativo';
+    case 'idle': return 'Parado';
+    case 'on-leave': return 'Afastado';
+    default: return status;
+  }
+};
+
+// --- LOGOS ---
+const TruckLogos = {
+  Scania: ({ style, className }) => (
+    <img src="https://www.svgrepo.com/show/306701/scania.svg" alt="Scania" className={`w-full h-full object-contain p-1 ${className || ''}`} style={style} />
+  ),
+  Mercedes: ({ style, className }) => (
+    <img src="https://www.svgrepo.com/show/446899/mercedes-benz.svg" alt="Mercedes-Benz" className={`w-full h-full object-contain p-1 ${className || ''}`} style={style} />
+  ),
+  Volkswagen: ({ style, className }) => (
+    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Volkswagen_logo_2019.svg/1024px-Volkswagen_logo_2019.svg.png" alt="Volkswagen" className={`w-full h-full object-contain p-1 ${className || ''}`} style={style} />
+  ),
+  Generic: (props) => <Truck {...props} />
+};
+
+// --- COMPONENTS ---
+
+const Autocomplete = ({ options, value, onChange, getLabel, getValue, placeholder, icon: Icon, isDark }) => {
+    const [inputValue, setInputValue] = useState("");
+    const [isOpen, setIsOpen] = useState(false);
+    const wrapperRef = useRef(null);
+
+    useEffect(() => {
+        if (value && options.length > 0) {
+            const selectedOption = options.find(opt => getValue(opt) === value);
+            if (selectedOption) {
+                setInputValue(getLabel(selectedOption));
+            }
+        } else if (!value) {
+            setInputValue("");
+        }
+    }, [value, options, getLabel, getValue]);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (wrapperRef.current && !wrapperRef.current.contains(event.target)) {
+                setIsOpen(false);
+                if (value) {
+                    const selectedOption = options.find(opt => getValue(opt) === value);
+                    if (selectedOption) setInputValue(getLabel(selectedOption));
+                } else {
+                    setInputValue("");
+                }
+            }
+        };
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, [value, options, getLabel, getValue]);
+
+    const filteredOptions = options.filter(option => 
+        getLabel(option).toLowerCase().includes(inputValue.toLowerCase())
+    );
+
+    const handleSelect = (option) => {
+        onChange(getValue(option));
+        setInputValue(getLabel(option));
+        setIsOpen(false);
+    };
+
+    return (
+        <div className="relative w-full" ref={wrapperRef}>
+            <div className="relative">
+                <input
+                    type="text"
+                    className={`w-full rounded-lg p-2 pl-2 pr-8 text-sm font-semibold focus:ring-2 focus:outline-none transition-colors ${
+                        isDark 
+                        ? 'bg-[#162a3a] border-[#1e3a4f] text-gray-200 focus:ring-[#067EB7] border' 
+                        : 'bg-white border border-slate-200 text-slate-700 focus:ring-blue-500'
+                    }`}
+                    placeholder={placeholder}
+                    value={inputValue}
+                    onChange={(e) => {
+                        setInputValue(e.target.value);
+                        setIsOpen(true);
+                        if (e.target.value === "") onChange(null); 
+                    }}
+                    onFocus={() => setIsOpen(true)}
+                />
+                <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none opacity-50">
+                    <ChevronDown size={14} color={isDark ? 'white' : 'black'} />
+                </div>
+            </div>
+            {isOpen && (
+                <div className={`absolute z-50 w-full mt-1 rounded-lg shadow-xl max-h-48 overflow-y-auto border ${
+                    isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-white border-slate-200'
+                }`}>
+                    {filteredOptions.length > 0 ? (
+                        filteredOptions.map((option) => (
+                            <div
+                                key={getValue(option)}
+                                className={`px-3 py-2 text-sm cursor-pointer flex items-center gap-2 ${
+                                    isDark 
+                                    ? 'text-gray-300 hover:bg-[#1e3a4f]' 
+                                    : 'text-slate-700 hover:bg-slate-50'
+                                }`}
+                                onClick={() => handleSelect(option)}
+                            >
+                                {Icon && <Icon size={14} className={isDark ? 'text-gray-400' : 'text-slate-400'} />}
+                                {getLabel(option)}
+                            </div>
+                        ))
+                    ) : (
+                        <div className={`px-3 py-2 text-sm italic ${isDark ? 'text-gray-500' : 'text-slate-400'}`}>Nenhum resultado</div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+};
+
+// --- MODALS ---
+
+const HorseModal = ({ horse, onClose, onSave, onDelete, isNew, isDark }) => {
+    const [formData, setFormData] = useState(horse || { plate: '', model: '', brand: 'Scania', color: '#FFFFFF', status: 'active' });
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const modalBg = isDark ? 'bg-[#0F212D] text-white' : 'bg-white text-slate-900';
+    const inputBg = isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-white' : 'bg-slate-50 border-slate-200 text-slate-700';
+    const headerBorder = isDark ? 'border-[#1e3a4f]' : 'border-slate-100';
+
+    const handleSave = () => { onSave(formData); onClose(); };
+
+    return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className={`${modalBg} rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95`}>
+                <div className={`p-6 border-b ${headerBorder} flex justify-between items-center`}>
+                    <div>
+                        <h2 className="text-xl font-bold">{isNew ? 'Novo Cavalo' : 'Editar Cavalo'}</h2>
+                        <p className={`text-sm mt-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>{isNew ? 'Cadastro de veículo' : formData.plate}</p>
+                    </div>
+                    <button onClick={onClose} className={`p-2 rounded-full border shadow-sm ${isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-gray-300' : 'bg-white border-slate-200 text-slate-500'}`}><X size={20} /></button>
+                </div>
+                <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Placa</label>
+                            <input className={`w-full border rounded-lg p-2 font-semibold focus:outline-none focus:ring-2 focus:ring-[#067EB7] ${inputBg}`} value={formData.plate} onChange={e => setFormData({...formData, plate: e.target.value})} placeholder="ABC-1234" />
+                        </div>
+                        <div>
+                            <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Modelo</label>
+                            <input className={`w-full border rounded-lg p-2 font-semibold focus:outline-none focus:ring-2 focus:ring-[#067EB7] ${inputBg}`} value={formData.model} onChange={e => setFormData({...formData, model: e.target.value})} placeholder="R450" />
+                        </div>
+                    </div>
+                    <div>
+                        <label className={`block text-xs font-bold uppercase mb-2 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Marca</label>
+                        <div className="flex gap-4">
+                            {['Scania', 'Mercedes', 'Volkswagen'].map(brand => {
+                                const Logo = TruckLogos[brand];
+                                return (
+                                    <div key={brand} onClick={() => setFormData({...formData, brand})} className={`flex-1 border rounded-xl p-3 flex flex-col items-center gap-2 cursor-pointer transition-all ${formData.brand === brand ? 'border-blue-500 bg-blue-50/10 ring-2 ring-blue-500' : `hover:bg-slate-50/5 ${isDark ? 'border-[#1e3a4f]' : 'border-slate-200'}`}`}>
+                                        <div className="w-8 h-8"><Logo /></div>
+                                        <span className="text-xs font-semibold">{brand}</span>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
+                     <div>
+                        <label className={`block text-xs font-bold uppercase mb-2 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Cor do Veículo</label>
+                        <div className="flex gap-2">
+                            {COLORS.map(c => (
+                                <div key={c} onClick={() => setFormData({...formData, color: c})} className={`w-8 h-8 rounded-full cursor-pointer border border-black/10 shadow-sm ${formData.color === c ? 'ring-2 ring-offset-2 ring-blue-500' : ''}`} style={{ backgroundColor: c }} />
+                            ))}
+                        </div>
+                    </div>
+                    <div>
+                        <label className={`block text-xs font-bold text-slate-500 uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Status</label>
+                        <select className={`w-full border rounded-lg p-2 font-semibold focus:outline-none focus:ring-2 focus:ring-[#067EB7] ${inputBg}`} value={formData.status} onChange={e => setFormData({...formData, status: e.target.value})}>
+                            <option value="active">Ativo</option>
+                            <option value="maintenance">Manutenção</option>
+                            <option value="idle">Parado</option>
+                        </select>
+                    </div>
+                </div>
+                <div className={`p-4 border-t ${headerBorder} flex justify-between gap-3`}>
+                    {!isNew && !showDeleteConfirm && (
+                        <button type="button" onClick={() => setShowDeleteConfirm(true)} className="p-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-colors"><Trash2 size={20} /></button>
+                    )}
+                    {showDeleteConfirm && (
+                        <div className="flex gap-2 items-center animate-in slide-in-from-left-2 fade-in">
+                            <span className="text-xs font-bold text-red-600 uppercase mr-1">Confirmar?</span>
+                            <button onClick={() => { onDelete(horse.id); onClose(); }} className="px-3 py-2 bg-red-600 text-white rounded-lg text-sm font-bold shadow">Sim</button>
+                            <button onClick={() => setShowDeleteConfirm(false)} className={`px-3 py-2 rounded-lg text-sm font-bold ${isDark ? 'bg-gray-700' : 'bg-slate-200'}`}>Não</button>
+                        </div>
+                    )}
+                    <div className="flex gap-3 ml-auto">
+                        <button onClick={onClose} className={`px-6 py-3 rounded-xl font-medium ${isDark ? 'text-gray-300 hover:bg-[#162a3a]' : 'text-slate-600 hover:bg-slate-200'}`}>Cancelar</button>
+                        <button onClick={handleSave} className="px-6 py-3 rounded-xl bg-[#067EB7] text-white font-medium shadow-lg hover:bg-[#056b9b] flex items-center gap-2"><Save size={18} /> Salvar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const TrailerModal = ({ trailer, onClose, onSave, onDelete, isNew, isDark }) => {
+    const [formData, setFormData] = useState(trailer || { plate: '', type: 'Gaiola Aberta', capacity: '', color: '#FFFFFF', status: 'active' });
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const modalBg = isDark ? 'bg-[#0F212D] text-white' : 'bg-white text-slate-900';
+    const inputBg = isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-white' : 'bg-slate-50 border-slate-200 text-slate-700';
+    const headerBorder = isDark ? 'border-[#1e3a4f]' : 'border-slate-100';
+
+    return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+             <div className={`${modalBg} rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95`}>
+                 <div className={`p-6 border-b ${headerBorder} flex justify-between items-center`}>
+                    <h2 className="text-xl font-bold">{isNew ? 'Nova Carreta' : 'Editar Carreta'}</h2>
+                    <button onClick={onClose} className={`p-2 rounded-full hover:bg-gray-100/10`}><X size={20} /></button>
+                 </div>
+                 <div className="p-6 space-y-6">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Placa</label>
+                            <input className={`w-full border rounded-lg p-2 ${inputBg}`} value={formData.plate} onChange={e => setFormData({...formData, plate: e.target.value})} placeholder="CAR-1111" />
+                        </div>
+                        <div>
+                             <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Capacidade</label>
+                            <input className={`w-full border rounded-lg p-2 ${inputBg}`} value={formData.capacity} onChange={e => setFormData({...formData, capacity: e.target.value})} placeholder="1080 P13" />
+                        </div>
+                    </div>
+                    <div>
+                        <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Tipo</label>
+                        <select className={`w-full border rounded-lg p-2 ${inputBg}`} value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}>
+                            <option>Gaiola Aberta</option>
+                            <option>Gaiola Fechada</option>
+                            <option>Granel (Tanque)</option>
+                            <option>Sider</option>
+                            <option>Prancha</option>
+                        </select>
+                    </div>
+                    <div>
+                         <label className={`block text-xs font-bold uppercase mb-2 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Cor</label>
+                        <div className="flex gap-2">
+                            {COLORS.map(c => (
+                                <div key={c} onClick={() => setFormData({...formData, color: c})} className={`w-8 h-8 rounded-full cursor-pointer border border-black/10 shadow-sm ${formData.color === c ? 'ring-2 ring-offset-2 ring-blue-500' : ''}`} style={{ backgroundColor: c }} />
+                            ))}
+                        </div>
+                    </div>
+                    <div>
+                        <label className={`block text-xs font-bold text-slate-500 uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Status</label>
+                        <select className={`w-full bg-slate-50 border border-slate-200 rounded-lg p-2 font-semibold text-slate-700 ${inputBg}`} value={formData.status} onChange={e => setFormData({...formData, status: e.target.value})}>
+                            <option value="active">Ativo</option>
+                            <option value="maintenance">Manutenção</option>
+                            <option value="idle">Parado</option>
+                        </select>
+                    </div>
+                 </div>
+                 <div className={`p-4 border-t ${headerBorder} flex justify-end gap-3`}>
+                    {!isNew && <button onClick={() => onDelete(trailer.id)} className="mr-auto text-red-500"><Trash2 size={20} /></button>}
+                    <button onClick={onClose} className="px-4 py-2 text-gray-500">Cancelar</button>
+                    <button onClick={() => { onSave(formData); onClose(); }} className="px-4 py-2 bg-[#067EB7] text-white rounded-lg">Salvar</button>
+                 </div>
+            </div>
+        </div>
+    );
+};
+
+const DriverModal = ({ driver, onClose, onSave, onDelete, isNew, isDark }) => {
+    const [formData, setFormData] = useState(driver || { name: '', status: 'active', phone: '', photo: null });
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const fileInputRef = useRef(null);
+
+    const modalBg = isDark ? 'bg-[#0F212D] text-white' : 'bg-white text-slate-900';
+    const inputBg = isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-white' : 'bg-slate-50 border-slate-200 text-slate-700';
+    const headerBorder = isDark ? 'border-[#1e3a4f]' : 'border-slate-100';
+
+    const handleSave = () => { onSave(formData); onClose(); };
+
+    const handlePhotoChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                setFormData({ ...formData, photo: reader.result });
+            };
+            reader.readAsDataURL(file);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className={`${modalBg} rounded-3xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95`}>
+                <div className={`p-6 border-b ${headerBorder} flex justify-between items-center`}>
+                    <div>
+                        <h2 className="text-xl font-bold">{isNew ? 'Novo Motorista' : 'Editar Motorista'}</h2>
+                    </div>
+                    <button onClick={onClose} className={`p-2 rounded-full border shadow-sm ${isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-gray-300' : 'bg-white border-slate-200 text-slate-500'}`}><X size={20} /></button>
+                </div>
+                <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar">
+                    <div className="flex justify-center mb-6">
+                        <div className="relative group cursor-pointer" onClick={() => fileInputRef.current.click()}>
+                            <div className={`w-24 h-24 rounded-full flex items-center justify-center border-2 overflow-hidden ${isDark ? 'bg-gray-800 border-gray-600' : 'bg-slate-100 border-slate-200'}`}>
+                                {formData.photo ? (
+                                    <img src={formData.photo} alt="Motorista" className="w-full h-full object-cover" />
+                                ) : (
+                                    <User size={40} className={isDark ? 'text-gray-500' : 'text-slate-400'} />
+                                )}
+                            </div>
+                            <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                <Camera className="text-white" size={24} />
+                            </div>
+                            <input 
+                                type="file" 
+                                ref={fileInputRef} 
+                                className="hidden" 
+                                accept="image/*" 
+                                onChange={handlePhotoChange} 
+                            />
+                        </div>
+                    </div>
+                    <div>
+                        <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Nome Completo</label>
+                        <input className={`w-full border rounded-lg p-2 font-semibold focus:ring-2 focus:ring-[#067EB7] focus:outline-none ${inputBg}`} value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
+                    </div>
+                    <div>
+                        <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Telefone / WhatsApp</label>
+                        <div className="flex gap-2">
+                             <input 
+                                className={`flex-1 border rounded-lg p-2 font-semibold focus:ring-2 focus:ring-[#067EB7] focus:outline-none ${inputBg}`} 
+                                value={formData.phone} 
+                                onChange={e => setFormData({...formData, phone: maskPhone(e.target.value)})}
+                                placeholder="(99) 99999-9999"
+                            />
+                            {formData.phone && (
+                                <a 
+                                    href={`https://wa.me/${formData.phone.replace(/\D/g, '')}`} 
+                                    target="_blank" 
+                                    rel="noreferrer"
+                                    className="p-2 bg-emerald-500 text-white rounded-lg flex items-center justify-center hover:bg-emerald-600 transition-colors shadow-sm"
+                                    title="Abrir WhatsApp"
+                                >
+                                    <MessageCircle size={20} />
+                                </a>
+                            )}
+                        </div>
+                    </div>
+                    <div>
+                        <label className={`block text-xs font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>Status</label>
+                        <select 
+                            className={`w-full border rounded-lg p-2 font-semibold focus:ring-2 focus:ring-[#067EB7] focus:outline-none ${inputBg}`} 
+                            value={formData.status} 
+                            onChange={e => setFormData({...formData, status: e.target.value})}
+                        >
+                            <option value="active">Ativo</option>
+                            <option value="on-leave">Afastado</option>
+                        </select>
+                    </div>
+                </div>
+                <div className={`p-4 border-t ${headerBorder} flex justify-between gap-3`}>
+                     {!isNew && !showDeleteConfirm && (
+                        <button type="button" onClick={() => setShowDeleteConfirm(true)} className="p-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-colors"><Trash2 size={20} /></button>
+                    )}
+                    {showDeleteConfirm && (
+                        <div className="flex gap-2 items-center animate-in slide-in-from-left-2 fade-in">
+                            <button onClick={() => { onDelete(driver.id); onClose(); }} className="px-3 py-2 bg-red-600 text-white rounded-lg text-sm font-bold shadow">Sim</button>
+                            <button onClick={() => setShowDeleteConfirm(false)} className={`px-3 py-2 rounded-lg text-sm font-bold ${isDark ? 'bg-gray-700' : 'bg-slate-200'}`}>Não</button>
+                        </div>
+                    )}
+                    <div className="flex gap-3 ml-auto">
+                        <button onClick={onClose} className={`px-6 py-3 rounded-xl font-medium ${isDark ? 'text-gray-300 hover:bg-[#162a3a]' : 'text-slate-600 hover:bg-slate-200'}`}>Cancelar</button>
+                        <button onClick={handleSave} className="px-6 py-3 rounded-xl bg-[#067EB7] text-white font-medium shadow-lg hover:bg-[#056b9b] flex items-center gap-2"><Save size={18} /> Salvar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+const TripModal = ({ trip, onClose, onSave, onDelete, isNew, trucks, drivers, trailers, isDark }) => {
+    const [formData, setFormData] = useState({ 
+        ...trip, 
+        nfe: trip.nfe || '', 
+        cargoValue: trip.cargoValue || '', 
+        weight: trip.weight || '', 
+        cylinders: trip.cylinders || '' 
+    });
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [error, setError] = useState(null);
+    const [isImportingNfe, setIsImportingNfe] = useState(false);
+
+    const modalBg = isDark ? 'bg-[#0F212D] text-white' : 'bg-white text-slate-900';
+    const inputBg = isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-white' : 'bg-slate-50 border-slate-200 text-slate-700';
+    const headerBorder = isDark ? 'border-[#1e3a4f]' : 'border-slate-100';
+
+    const toDatetimeLocal = (date) => {
+        if (!date) return '';
+        const d = new Date(date);
+        const pad = (n) => n.toString().padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+
+    const validate = () => {
+        const { status, start, end, truckId, trailerId, driver, origin, dest, cargo } = formData;
+        if (!start || !end) return "Datas de início e fim são obrigatórias.";
+        if (status === 'maintenance') {
+            if (!truckId && !trailerId) return "Para manutenção, selecione um Cavalo ou uma Carreta.";
+        } else if (status === 'loading') { 
+            if (!trailerId) return "Para carregamento, a Carreta é obrigatória.";
+        } else if (status === 'in-transit') {
+            if (!truckId) return "Cavalo é obrigatório.";
+            if (!trailerId) return "Carreta é obrigatória.";
+            if (!driver) return "Motorista é obrigatório.";
+            if (!origin || !dest) return "Origem e Destino são obrigatórios.";
+            if (!cargo) return "Carga é obrigatória.";
+        }
+        return null;
+    };
+
+    const handleSave = () => {
+        const validationError = validate();
+        if (validationError) { setError(validationError); return; }
+        onSave(formData);
+        onClose();
+    };
+
+    const handleImportNfe = () => {
+        setIsImportingNfe(true);
+        setTimeout(() => {
+            let randomKey = "352310" + Math.floor(Math.random() * 100000000000000).toString().padEnd(14, '0') + "550010000" + Math.floor(Math.random() * 1000000000).toString().padEnd(9, '0');
+            setFormData(prev => ({
+                ...prev,
+                nfe: randomKey,
+                cargoValue: (Math.random() * 50000 + 10000).toFixed(2),
+                weight: "12500",
+                cylinders: "850",
+                cargo: "GLP P13 - Gás de Cozinha"
+            }));
+            setIsImportingNfe(false);
+        }, 1500);
+    };
+    
+    const handleEmitManifest = () => {
+        const truck = trucks.find(t => t.id === formData.truckId);
+        const trailer = trailers.find(t => t.id === formData.trailerId);
+        
+        // DAMDFE HTML Template
+        const content = `
+            <!DOCTYPE html>
+            <html lang="pt-BR">
+            <head>
+                <meta charset="UTF-8">
+                <title>DAMDFE - Manifesto Eletrônico</title>
+                <style>
+                    body { font-family: 'Courier New', Courier, monospace; margin: 0; padding: 20px; font-size: 10px; }
+                    .container { width: 100%; border: 1px solid #000; padding: 5px; box-sizing: border-box; }
+                    .row { display: flex; width: 100%; border-bottom: 1px solid #000; }
+                    .col { border-right: 1px solid #000; padding: 5px; display: flex; flex-direction: column; }
+                    .col:last-child { border-right: none; }
+                    .label { font-size: 8px; font-weight: bold; margin-bottom: 2px; }
+                    .value { font-size: 11px; font-weight: bold; }
+                    .header { text-align: center; padding: 10px; border-bottom: 2px solid #000; font-weight: bold; }
+                    .barcode { height: 50px; background: #ccc; margin: 10px 0; text-align: center; line-height: 50px; border: 1px dashed #000; }
+                    .w-50 { width: 50%; } .w-33 { width: 33.33%; } .w-25 { width: 25%; } .w-100 { width: 100%; }
+                    .section-title { background: #eee; font-weight: bold; padding: 3px; border-top: 1px solid #000; border-bottom: 1px solid #000; margin-top: 10px; }
+                    h1 { font-size: 16px; margin: 0; }
+                    h2 { font-size: 14px; margin: 0; }
+                    .box-border { border: 1px solid #000; margin-bottom: 5px; }
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <!-- CABEÇALHO -->
+                    <div class="row header">
+                        <div style="flex: 1">
+                            <h1>DAMDFE</h1>
+                            <p>Documento Auxiliar do Manifesto Eletrônico de Documentos Fiscais</p>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col w-100" style="text-align: center; padding: 15px;">
+                            <div class="barcode">|| ||||| |||| ||||| ||||| ||||| ||||| ||||| |||||</div>
+                            <span class="value">Chave de Acesso: ${formData.nfe || '3523 1000 0000 0000 0000 5500 1000 0000 0000 0000 0000'}</span>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col w-50">
+                            <span class="label">Protocolo de Autorização de Uso</span>
+                            <span class="value">135230000123456 - ${new Date().toLocaleString()}</span>
+                        </div>
+                        <div class="col w-25">
+                            <span class="label">Modelo</span>
+                            <span class="value">58</span>
+                        </div>
+                        <div class="col w-25">
+                            <span class="label">Série</span>
+                            <span class="value">1</span>
+                        </div>
+                         <div class="col w-25">
+                            <span class="label">Número</span>
+                            <span class="value">000.001.234</span>
+                        </div>
+                    </div>
+
+                    <!-- EMITENTE -->
+                    <div class="section-title">EMITENTE</div>
+                    <div class="row">
+                        <div class="col w-100">
+                            <span class="label">Nome / Razão Social</span>
+                            <span class="value">FLEETMASTER LOGÍSTICA E TRANSPORTES LTDA</span>
+                        </div>
+                    </div>
+                     <div class="row">
+                        <div class="col w-33">
+                            <span class="label">CNPJ</span>
+                            <span class="value">12.345.678/0001-90</span>
+                        </div>
+                        <div class="col w-33">
+                            <span class="label">IE</span>
+                            <span class="value">123.456.789.000</span>
+                        </div>
+                        <div class="col w-33">
+                            <span class="label">UF</span>
+                            <span class="value">SP</span>
+                        </div>
+                    </div>
+
+                    <!-- MODAL RODOVIÁRIO -->
+                    <div class="section-title">RODOVIÁRIO</div>
+                    <div class="row">
+                         <div class="col w-33">
+                            <span class="label">RNTRC</span>
+                            <span class="value">12345678</span>
+                        </div>
+                        <div class="col w-33">
+                            <span class="label">CIOT</span>
+                            <span class="value">123456789012</span>
+                        </div>
+                         <div class="col w-33">
+                            <span class="label">Código Agenciador</span>
+                            <span class="value">000000</span>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col w-33">
+                            <span class="label">Placa Veículo Tração</span>
+                            <span class="value">${truck?.plate || '---'}</span>
+                        </div>
+                        <div class="col w-33">
+                            <span class="label">Placa Reboque</span>
+                            <span class="value">${trailer?.plate || '---'}</span>
+                        </div>
+                        <div class="col w-33">
+                            <span class="label">CPF Condutor</span>
+                            <span class="value">123.456.789-00</span>
+                        </div>
+                    </div>
+                     <div class="row">
+                        <div class="col w-100">
+                             <span class="label">Nome Condutor</span>
+                             <span class="value">${formData.driver}</span>
+                        </div>
+                    </div>
+
+                     <!-- CARGA -->
+                    <div class="section-title">TOTIAIS DA CARGA</div>
+                     <div class="row">
+                        <div class="col w-25">
+                            <span class="label">Valor Total Carga</span>
+                            <span class="value">R$ ${formData.cargoValue}</span>
+                        </div>
+                        <div class="col w-25">
+                            <span class="label">Peso Bruto Total</span>
+                            <span class="value">${formData.weight} KG</span>
+                        </div>
+                         <div class="col w-25">
+                            <span class="label">Unidade Medida</span>
+                            <span class="value">KG</span>
+                        </div>
+                         <div class="col w-25">
+                            <span class="label">Qtd. CT-e</span>
+                            <span class="value">1</span>
+                        </div>
+                    </div>
+                    
+                     <div class="row">
+                         <div class="col w-100">
+                             <span class="label">Produto Predominante</span>
+                             <span class="value">${formData.cargo}</span>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col w-50">
+                            <span class="label">Local Carregamento</span>
+                            <span class="value">${formData.origin}</span>
+                        </div>
+                        <div class="col w-50">
+                            <span class="label">Local Descarregamento</span>
+                            <span class="value">${formData.dest}</span>
+                        </div>
+                    </div>
+
+                    <!-- SEGURO -->
+                    <div class="section-title">SEGURO</div>
+                    <div class="row">
+                         <div class="col w-50">
+                            <span class="label">Responsável</span>
+                            <span class="value">EMITENTE DO MDF-E</span>
+                        </div>
+                        <div class="col w-50">
+                            <span class="label">Nome da Seguradora</span>
+                            <span class="value">PORTO SEGURO CIA DE SEGUROS GERAIS</span>
+                        </div>
+                    </div>
+                    <div class="row">
+                         <div class="col w-50">
+                            <span class="label">CNPJ Seguradora</span>
+                            <span class="value">61.198.164/0001-60</span>
+                        </div>
+                        <div class="col w-50">
+                            <span class="label">Número da Apólice</span>
+                            <span class="value">01.054.000123456</span>
+                        </div>
+                    </div>
+
+                    <!-- DOCUMENTOS -->
+                    <div class="section-title">DOCUMENTOS FISCAIS VINCULADOS</div>
+                    <div class="row" style="border: none;">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+                            <thead>
+                                <tr style="background: #eee;">
+                                    <th style="border: 1px solid #000; padding: 2px;">Chave de Acesso</th>
+                                    <th style="border: 1px solid #000; padding: 2px;">Tipo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td style="border: 1px solid #000; padding: 2px;">${formData.nfe || '---'}</td>
+                                    <td style="border: 1px solid #000; padding: 2px;">NF-e</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div style="margin-top: 20px; font-size: 8px; text-align: center;">
+                        Este documento é uma representação gráfica do MDF-e. A validade jurídica deve ser verificada no site da SEFAZ.
+                    </div>
+                </div>
+            </body>
+            </html>
+        `;
+
+        const printWindow = window.open('', '', 'height=800,width=900');
+        if (printWindow) {
+            printWindow.document.write(content);
+            printWindow.document.close();
+            // Pequeno delay para garantir renderização antes de imprimir
+            setTimeout(() => {
+                printWindow.print();
+            }, 500);
+        } else {
+            alert("Pop-up bloqueado! Por favor permita pop-ups para imprimir o manifesto.");
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+        <div className={`${modalBg} rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95`}>
+            <div className={`p-6 border-b ${headerBorder} flex justify-between items-center flex-shrink-0`}>
+                <div>
+                    <h2 className="text-xl font-bold">{isNew ? 'Nova Viagem' : 'Editar Viagem'}</h2>
+                    <p className={`text-sm mt-1 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>{isNew ? 'Preencha os dados' : trip.id.toUpperCase()}</p>
+                </div>
+                <button onClick={onClose} className={`p-2 rounded-full border shadow-sm ${isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-gray-300' : 'bg-white border-slate-200 text-slate-500'}`}>
+                    <X size={20} />
+                </button>
+            </div>
+            
+            <div className="p-6 space-y-6 overflow-y-auto custom-scrollbar">
+            
+            {error && (
+                <div className="bg-red-500/10 border border-red-500/50 text-red-500 p-3 rounded-lg text-sm flex items-center gap-2">
+                    <AlertTriangle size={16} />
+                    {error}
+                </div>
+            )}
+
+            {/* Status Selection */}
+            <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-50 border-slate-200'}`}>
+                <label className={`text-xs font-bold uppercase mb-2 block ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Status Atual</label>
+                <div className="flex gap-2 flex-wrap">
+                    {['scheduled', 'in-transit', 'loading', 'completed', 'maintenance'].map(s => (
+                        <button 
+                            key={s} 
+                            onClick={() => { setFormData({...formData, status: s}); setError(null); }} 
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase border transition-all ${formData.status === s ? getStatusColor(s, isDark) + ' ring-2 ring-offset-1 ring-offset-transparent ring-blue-500' : `bg-transparent ${isDark ? 'text-gray-400 border-gray-600' : 'text-slate-500 border-slate-200'}`}`}
+                        >
+                            {getStatusLabel(s)}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-6">
+                     <div className="flex items-start gap-4">
+                        <div className="flex flex-col items-center gap-1 pt-2">
+                            <div className={`w-3 h-3 rounded-full border-2 ${isDark ? 'bg-gray-600 border-[#0F212D]' : 'bg-slate-300 border-white'}`} />
+                            <div className={`w-0.5 h-20 ${isDark ? 'bg-gray-600' : 'bg-slate-200'}`} />
+                            <div className={`w-3 h-3 rounded-full border-2 ${isDark ? 'bg-[#067EB7] border-[#0F212D]' : 'bg-[#067EB7] border-white'}`} />
+                        </div>
+                        <div className="flex-1 space-y-6">
+                            <div className="space-y-2">
+                                <label className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>
+                                    Origem {formData.status === 'in-transit' && <span className="text-red-500">*</span>}
+                                </label>
+                                <input type="text" className={`w-full text-lg font-semibold bg-transparent border-b-2 focus:outline-none ${isDark ? 'border-[#1e3a4f] focus:border-[#067EB7] text-white' : 'border-slate-200 focus:border-[#067EB7] text-slate-800'}`} value={formData.origin} onChange={e => setFormData({...formData, origin: e.target.value})} placeholder="Cidade de Origem" />
+                                <input type="datetime-local" className={`text-sm font-medium border rounded-lg px-2 py-1.5 w-full ${inputBg}`} value={toDatetimeLocal(formData.start)} onChange={e => e.target.value && setFormData({...formData, start: new Date(e.target.value)})} />
+                            </div>
+                            <div className="space-y-2">
+                                <label className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>
+                                    Destino {formData.status === 'in-transit' && <span className="text-red-500">*</span>}
+                                </label>
+                                <input type="text" className={`w-full text-lg font-semibold bg-transparent border-b-2 focus:outline-none ${isDark ? 'border-[#1e3a4f] focus:border-[#067EB7] text-white' : 'border-slate-200 focus:border-[#067EB7] text-slate-800'}`} value={formData.dest} onChange={e => setFormData({...formData, dest: e.target.value})} placeholder="Cidade de Destino" />
+                                <input type="datetime-local" className={`text-sm font-medium border rounded-lg px-2 py-1.5 w-full ${inputBg}`} value={toDatetimeLocal(formData.end)} onChange={e => e.target.value && setFormData({...formData, end: new Date(e.target.value)})} />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="space-y-4">
+                        <div className={`p-4 rounded-2xl border transition-colors ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-50 border-slate-200'}`}>
+                            <label className={`text-xs font-bold uppercase flex items-center gap-2 mb-2 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>
+                                Cavalo { (formData.status === 'in-transit' || formData.status === 'maintenance') && <span className="text-red-500">*</span> }
+                            </label>
+                            <Autocomplete isDark={isDark} options={trucks} value={formData.truckId} onChange={(val) => setFormData({...formData, truckId: val})} getLabel={(t) => `${t.plate} - ${t.model}`} getValue={(t) => t.id} placeholder="Selecione o Cavalo" />
+                        </div>
+                         <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-50 border-slate-200'}`}>
+                            <label className={`text-xs font-bold uppercase mb-2 flex items-center gap-1 ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>
+                                <Container size={14} /> Carreta { (formData.status === 'in-transit' || formData.status === 'loading') && <span className="text-red-500">*</span> }
+                            </label>
+                            <Autocomplete isDark={isDark} options={trailers} value={formData.trailerId} onChange={(val) => setFormData({...formData, trailerId: val})} getLabel={(t) => `${t.plate} (${t.type})`} getValue={(t) => t.id} placeholder="Selecione a Carreta" icon={Container} />
+                        </div>
+                    </div>
+                </div>
+
+                <div className="space-y-6">
+                     <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-50 border-slate-200'}`}>
+                        <label className={`text-xs font-bold uppercase mb-2 flex items-center gap-1 ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>
+                            <User size={14} /> Motorista { formData.status === 'in-transit' && <span className="text-red-500">*</span> }
+                        </label>
+                        <Autocomplete isDark={isDark} options={drivers.filter(d => d.status === 'active')} value={formData.driver} onChange={(val) => setFormData({...formData, driver: val})} getLabel={(d) => d.name} getValue={(d) => d.name} placeholder="Selecione" icon={User} />
+                    </div>
+
+                    <div className={`p-4 rounded-2xl border ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-50 border-slate-200'}`}>
+                        <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-200/10">
+                            <FileText size={16} className="text-[#D3983A]" />
+                            <span className={`text-xs font-bold uppercase ${isDark ? 'text-gray-200' : 'text-slate-700'}`}>Dados do Manifesto (MDF-e)</span>
+                        </div>
+                        
+                        <div className="space-y-3">
+                            <div>
+                                <div className="flex justify-between items-center mb-1">
+                                    <label className={`block text-[10px] font-bold uppercase ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Notas Fiscais</label>
+                                    <button onClick={handleImportNfe} disabled={isImportingNfe} className="text-[10px] font-bold text-blue-500 hover:text-blue-600 flex items-center gap-1">
+                                        {isImportingNfe ? <Loader2 size={10} className="animate-spin" /> : <FileUp size={10} />}
+                                        {isImportingNfe ? 'Importando...' : 'Importar XML'}
+                                    </button>
+                                </div>
+                                <input className={`w-full border rounded-lg p-1.5 text-sm ${inputBg}`} value={formData.nfe} onChange={e => setFormData({...formData, nfe: e.target.value})} placeholder="Chaves NF-e" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className={`block text-[10px] font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Valor (R$)</label>
+                                    <input type="number" className={`w-full border rounded-lg p-1.5 text-sm ${inputBg}`} value={formData.cargoValue} onChange={e => setFormData({...formData, cargoValue: e.target.value})} />
+                                </div>
+                                <div>
+                                    <label className={`block text-[10px] font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Peso Total (Kg)</label>
+                                    <input type="number" className={`w-full border rounded-lg p-1.5 text-sm ${inputBg}`} value={formData.weight} onChange={e => setFormData({...formData, weight: e.target.value})} />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className={`block text-[10px] font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Qtd Botijões</label>
+                                    <input type="number" className={`w-full border rounded-lg p-1.5 text-sm ${inputBg}`} value={formData.cylinders} onChange={e => setFormData({...formData, cylinders: e.target.value})} />
+                                </div>
+                                <div>
+                                    <label className={`block text-[10px] font-bold uppercase mb-1 ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Tipo de Gás</label>
+                                    <div className="relative">
+                                        <div className="absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none">
+                                            <Flame size={14} className="text-orange-500" />
+                                        </div>
+                                        <input 
+                                            className={`w-full border rounded-lg p-1.5 pl-7 text-sm ${inputBg}`} 
+                                            value={formData.cargo} 
+                                            onChange={e => setFormData({...formData, cargo: e.target.value})} 
+                                            placeholder="GLP P13" 
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            </div>
+
+            <div className={`p-4 border-t ${headerBorder} flex justify-between gap-3 flex-shrink-0`}>
+                <div className="flex gap-2">
+                     {!isNew && !showDeleteConfirm && (
+                        <button type="button" onClick={() => setShowDeleteConfirm(true)} className="p-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-colors"><Trash2 size={20} /></button>
+                    )}
+                    {showDeleteConfirm && (
+                        <div className="flex gap-2 items-center animate-in slide-in-from-left-2 fade-in">
+                            <button onClick={() => onDelete(trip.id)} className="px-3 py-2 bg-red-600 text-white rounded-lg text-sm font-bold shadow">Sim</button>
+                            <button onClick={() => setShowDeleteConfirm(false)} className={`px-3 py-2 rounded-lg text-sm font-bold ${isDark ? 'bg-gray-700' : 'bg-slate-200'}`}>Não</button>
+                        </div>
+                    )}
+                    
+                    {!isNew && formData.status === 'in-transit' && (
+                        <button onClick={handleEmitManifest} className="px-4 py-2 rounded-xl bg-[#D3983A] text-white font-bold shadow-lg hover:bg-[#b88532] flex items-center gap-2 transition-colors">
+                            <FileText size={18} /> Emitir Manifesto
+                        </button>
+                    )}
+                </div>
+
+                <div className="flex gap-3 ml-auto">
+                    <button onClick={onClose} className={`px-6 py-3 rounded-xl font-medium ${isDark ? 'text-gray-300 hover:bg-[#162a3a]' : 'text-slate-600 hover:bg-slate-200'}`}>Cancelar</button>
+                    <button onClick={handleSave} className="px-6 py-3 rounded-xl bg-[#067EB7] text-white font-medium shadow-lg hover:bg-[#056b9b] flex items-center gap-2"><Save size={18} /> Salvar</button>
+                </div>
+            </div>
+        </div>
+        </div>
+    );
+};
+
+// ... Rest of the file (GanttView, App component) remains largely the same ...
+const GanttView = ({ trucks, trips, drivers, trailers, setTrips, baseDate, setBaseDate, zoomLevel, setZoomLevel, onEditTrip, onNewTrip, onEditRow, onNewRow, isDark, setViewMode, viewMode }) => {
+    // ... code identical to previous block ...
+    const scrollContainerRef = useRef(null);
+    const [searchTerm, setSearchTerm] = useState("");
+    const [dragStart, setDragStart] = useState(null); 
+    const [dragState, setDragState] = useState(null); 
+    const [creationDrag, setCreationDrag] = useState(null);
+    const [hoveredRowId, setHoveredRowId] = useState(null);
+    const [confirmationData, setConfirmationData] = useState(null);
+
+    const pixelsPerHour = useMemo(() => {
+        const min = 2;
+        const max = 60;
+        return min + ((zoomLevel / 100) ** 2) * (max - min);
+    }, [zoomLevel]);
+
+    const SIDEBAR_WIDTH = 240;
+    const HEADER_HEIGHT = 50;
+
+    const rows = useMemo(() => {
+        let rawRows = [];
+        if (viewMode === 'horse') rawRows = trucks;
+        else if (viewMode === 'trailer') rawRows = trailers;
+        else if (viewMode === 'driver') rawRows = drivers;
+        return rawRows.filter(r => {
+            const searchLower = searchTerm.toLowerCase();
+            if (viewMode === 'horse') return r.plate.toLowerCase().includes(searchLower) || r.model.toLowerCase().includes(searchLower);
+            if (viewMode === 'trailer') return r.plate.toLowerCase().includes(searchLower) || r.type.toLowerCase().includes(searchLower);
+            if (viewMode === 'driver') return r.name.toLowerCase().includes(searchLower);
+            return true;
+        });
+    }, [viewMode, trucks, trailers, drivers, searchTerm]);
+
+    const timeMarkers = useMemo(() => {
+        const markers = [];
+        const totalHours = 30 * 24;
+        let intervalHours = 24;
+        if (pixelsPerHour > 15) intervalHours = 6;
+        if (pixelsPerHour > 30) intervalHours = 3;
+        if (pixelsPerHour > 50) intervalHours = 1;
+        for (let i = 0; i < totalHours; i += intervalHours) {
+            const date = new Date(baseDate.getTime() + i * 60 * 60 * 1000);
+            markers.push({ date, left: i * pixelsPerHour, isDayStart: date.getHours() === 0, label: pixelsPerHour > 15 ? formatTime(date) : '' });
+        }
+        return markers;
+    }, [baseDate, pixelsPerHour]);
+
+    const dayMarkers = useMemo(() => {
+        const days = [];
+        for(let i=0; i<30; i++) {
+            const date = new Date(baseDate.getTime() + i * 24 * 60 * 60 * 1000);
+            days.push({ date, left: (i * 24) * pixelsPerHour, width: 24 * pixelsPerHour });
+        }
+        return days;
+    }, [baseDate, pixelsPerHour]);
+
+    useEffect(() => {
+        const handleMouseMove = (e) => {
+            if (dragStart && !dragState) {
+                const deltaX = Math.abs(e.clientX - dragStart.x);
+                const deltaY = Math.abs(e.clientY - dragStart.y);
+                if (deltaX > 5 || deltaY > 5) {
+                    setDragState({ trip: dragStart.trip, originalStart: dragStart.trip.start, originalEnd: dragStart.trip.end, originalRowId: viewMode === 'horse' ? dragStart.trip.truckId : (viewMode === 'trailer' ? dragStart.trip.trailerId : dragStart.trip.driver), initialMouseX: dragStart.x, type: dragStart.type, current: { ...dragStart.trip } });
+                    setDragStart(null); 
+                }
+            }
+            if (dragState) {
+                const deltaPixels = e.clientX - dragState.initialMouseX;
+                const deltaHours = deltaPixels / pixelsPerHour;
+                const deltaTimeMs = deltaHours * 60 * 60 * 1000;
+                let newStart, newEnd;
+                let newRowId = dragState.originalRowId;
+                if (hoveredRowId) newRowId = hoveredRowId;
+                let updatedCurrent = { ...dragState.current };
+                if (viewMode === 'horse') updatedCurrent.truckId = newRowId;
+                else if (viewMode === 'trailer') updatedCurrent.trailerId = newRowId;
+                else if (viewMode === 'driver') updatedCurrent.driver = newRowId;
+                if (dragState.type === 'move') {
+                    const duration = dragState.originalEnd.getTime() - dragState.originalStart.getTime();
+                    newStart = snapTo15Minutes(new Date(dragState.originalStart.getTime() + deltaTimeMs));
+                    newEnd = new Date(newStart.getTime() + duration);
+                } else if (dragState.type === 'resize-left') {
+                    newStart = snapTo15Minutes(new Date(dragState.originalStart.getTime() + deltaTimeMs));
+                    newEnd = dragState.originalEnd;
+                    if (newStart >= newEnd) newStart = new Date(newEnd.getTime() - 15 * 60 * 1000); 
+                } else if (dragState.type === 'resize-right') {
+                    newStart = dragState.originalStart;
+                    newEnd = snapTo15Minutes(new Date(dragState.originalEnd.getTime() + deltaTimeMs));
+                    if (newEnd <= newStart) newEnd = new Date(newStart.getTime() + 15 * 60 * 1000); 
+                }
+                updatedCurrent.start = newStart;
+                updatedCurrent.end = newEnd;
+                setDragState(prev => ({ ...prev, current: updatedCurrent }));
+            }
+            if (creationDrag) {
+                const deltaPixels = e.clientX - creationDrag.initialClientX;
+                const startLaneX = creationDrag.startLaneX;
+                const currentLaneX = startLaneX + deltaPixels;
+                const hoursFromBaseStart = startLaneX / pixelsPerHour;
+                const hoursFromBaseCurrent = (creationDrag.startLaneX + deltaPixels) / pixelsPerHour;
+                const timeA = snapTo15Minutes(new Date(baseDate.getTime() + hoursFromBaseStart * 60 * 60 * 1000));
+                const timeB = snapTo15Minutes(new Date(baseDate.getTime() + hoursFromBaseCurrent * 60 * 60 * 1000));
+                let startTime = timeA < timeB ? timeA : timeB;
+                let endTime = timeA < timeB ? timeB : timeA;
+                if (startTime.getTime() === endTime.getTime()) endTime = new Date(startTime.getTime() + 15 * 60 * 1000);
+                setCreationDrag(prev => ({ ...prev, currentEndTime: endTime, currentStartTime: startTime }));
+            }
+        };
+
+        const handleMouseUp = (e) => {
+            if (dragStart) {
+                onEditTrip(dragStart.trip);
+                setDragStart(null);
+                return;
+            }
+            if (dragState) {
+                const { current, originalStart, originalEnd, originalRowId, trip } = dragState;
+                let currentRowId;
+                if (viewMode === 'horse') currentRowId = current.truckId;
+                else if (viewMode === 'trailer') currentRowId = current.trailerId;
+                else if (viewMode === 'driver') currentRowId = current.driver;
+                const isDifferent = Math.abs(current.start - originalStart) > 60000 || Math.abs(current.end - originalEnd) > 60000 || currentRowId !== originalRowId;
+                if (isDifferent) {
+                    setConfirmationData({ trip, original: { start: originalStart, end: originalEnd, rowId: originalRowId }, new: { start: current.start, end: current.end, rowId: currentRowId } });
+                }
+                setDragState(null);
+            }
+            if (creationDrag) {
+                const { truckId, currentStartTime, currentEndTime, startLaneX } = creationDrag;
+                const deltaPixels = Math.abs(e.clientX - creationDrag.initialClientX);
+                const isClick = deltaPixels < 5;
+                let finalStart, finalEnd;
+                if (isClick) {
+                    const hoursFromBase = creationDrag.startLaneX / pixelsPerHour;
+                    finalStart = snapTo15Minutes(new Date(baseDate.getTime() + hoursFromBase * 60 * 60 * 1000));
+                    finalEnd = new Date(finalStart.getTime() + 6 * 60 * 60 * 1000);
+                } else {
+                    finalStart = creationDrag.currentStartTime;
+                    finalEnd = creationDrag.currentEndTime;
+                    if (finalEnd.getTime() - finalStart.getTime() < 15 * 60 * 1000) finalEnd = new Date(finalStart.getTime() + 15 * 60 * 1000);
+                }
+                let newTrip = { id: `new-${Date.now()}`, start: finalStart, end: finalEnd, origin: "", dest: "", cargo: "", status: 'scheduled', truckId: "", trailerId: "", driver: "" };
+                if (viewMode === 'horse') newTrip.truckId = creationDrag.rowId;
+                else if (viewMode === 'trailer') newTrip.trailerId = creationDrag.rowId;
+                else if (viewMode === 'driver') newTrip.driver = creationDrag.rowId;
+                onNewTrip(newTrip);
+                setCreationDrag(null);
+            }
+        };
+
+        if (dragState || creationDrag || dragStart) {
+            window.addEventListener('mousemove', handleMouseMove);
+            window.addEventListener('mouseup', handleMouseUp);
+        }
+        return () => {
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+        };
+    }, [dragState, creationDrag, dragStart, hoveredRowId, pixelsPerHour, baseDate, trips, viewMode, onEditTrip, onNewTrip]);
+
+    const handleDragStart = (e, trip, type) => { setDragStart({ trip, type, x: e.clientX, y: e.clientY }); };
+    const handleLaneMouseDown = (e, row) => {
+        if (dragState || dragStart) return;
+        const x = e.nativeEvent.offsetX;
+        const hoursFromBase = x / pixelsPerHour;
+        const initialTime = snapTo15Minutes(new Date(baseDate.getTime() + hoursFromBase * 60 * 60 * 1000));
+        let rowIdValue = row.id;
+        if (viewMode === 'driver') rowIdValue = row.name; 
+        setCreationDrag({ rowId: rowIdValue, startLaneX: x, initialClientX: e.clientX, currentStartTime: initialTime, currentEndTime: initialTime });
+    };
+    const confirmChange = () => {
+        if (!confirmationData) return;
+        let updatedTrip = { ...confirmationData.trip, start: confirmationData.new.start, end: confirmationData.new.end };
+        if (viewMode === 'horse') updatedTrip.truckId = confirmationData.new.rowId;
+        else if (viewMode === 'trailer') updatedTrip.trailerId = confirmationData.new.rowId;
+        else if (viewMode === 'driver') updatedTrip.driver = confirmationData.new.rowId;
+        setTrips(prev => prev.map(t => t.id === updatedTrip.id ? updatedTrip : t));
+        setConfirmationData(null);
+    };
+    const navigateTime = (direction) => {
+        const daysToMove = direction === 'next' ? 1 : -1;
+        const newDate = new Date(baseDate);
+        newDate.setDate(baseDate.getDate() + daysToMove);
+        setBaseDate(newDate);
+    };
+
+    const TripBlock = ({ trip, scale, startDate, onClick, onDragStart, isGhost }) => {
+        const startOffsetHours = (trip.start - startDate) / (1000 * 60 * 60);
+        const durationHours = (trip.end - trip.start) / (1000 * 60 * 60);
+        const left = startOffsetHours * scale;
+        const width = durationHours * scale;
+        const titleText = trip.status === 'loading' ? `Carregando: ${trip.origin}` : `${trip.origin || 'Nova'} → ${trip.dest || 'Viagem'}`;
+
+        return (
+          <div
+            className={`absolute h-12 top-2 rounded-lg border shadow-sm transition-all group z-10 overflow-hidden ${getStatusColor(trip.status, isDark)} ${isGhost ? 'pointer-events-none' : ''}`}
+            style={{ left: `${left}px`, width: `${Math.max(width, 10)}px`, transition: 'none' }}
+          >
+            {!isGhost && (
+                <>
+                    <div className="absolute left-0 top-0 bottom-0 w-3 cursor-ew-resize z-20 hover:bg-black/10 rounded-l-lg" onMouseDown={(e) => { e.stopPropagation(); onDragStart(e, trip, 'resize-left'); }} />
+                    <div className="w-full h-full flex items-center px-3 overflow-hidden whitespace-nowrap cursor-grab active:cursor-grabbing" onMouseDown={(e) => { e.stopPropagation(); onDragStart(e, trip, 'move'); }} onClick={(e) => { e.stopPropagation(); }} >
+                        <div className="flex flex-col w-full pointer-events-none">
+                            <div className="flex items-center justify-between"><span className="font-bold text-xs truncate">{titleText}</span><span className="opacity-70 text-[9px] ml-2">{formatTime(trip.start)} - {formatTime(trip.end)}</span></div>
+                            <div className="flex items-center gap-2 mt-0.5 text-[10px] font-semibold truncate opacity-90">
+                                {viewMode !== 'driver' && (<div className="flex items-center gap-1 min-w-0"><User size={10} className="opacity-60" /> {trip.driver || '...'}</div>)}
+                                {viewMode !== 'horse' && (<div className="flex items-center gap-1 min-w-0"><Truck size={10} className="opacity-60" /> {trucks.find(t=>t.id===trip.truckId)?.plate || '...'}</div>)}
+                                {viewMode !== 'trailer' && trip.trailerId && (<div className="flex items-center gap-1 min-w-0"><Container size={10} className="opacity-60" /> {trailers.find(t=>t.id===trip.trailerId)?.plate || '...'}</div>)}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="absolute right-0 top-0 bottom-0 w-3 cursor-ew-resize z-20 hover:bg-black/10 rounded-r-lg" onMouseDown={(e) => { e.stopPropagation(); onDragStart(e, trip, 'resize-right'); }} />
+                </>
+            )}
+            {isGhost && <div className="w-full h-full flex items-center justify-center text-xs font-bold text-blue-800">{formatTime(trip.start)} - {formatTime(trip.end)}</div>}
+          </div>
+        );
+    };
+
+    const headerBg = isDark ? 'bg-[#0F212D] border-[#1e3a4f] text-white' : 'bg-white/80 border-slate-200 text-slate-800';
+    const rowBg = isDark ? 'bg-[#0F212D] border-[#1e3a4f] text-white hover:bg-[#162a3a]' : 'bg-white border-slate-100 text-slate-800 hover:bg-slate-50';
+
+    return (
+        <div className={`flex flex-col h-full ${isDark ? 'bg-[#0b1a24]' : 'bg-slate-50/50'}`}>
+            <div className={`${headerBg} backdrop-blur-md border-b px-6 py-4 flex flex-col md:flex-row items-center justify-between gap-4 z-20 flex-shrink-0 transition-colors`}>
+                <div className="flex items-center gap-4 w-full md:w-auto">
+                    <div className="relative group flex-1 md:flex-initial">
+                        <Search className={`absolute left-3 top-1/2 -translate-y-1/2 ${isDark ? 'text-gray-400' : 'text-slate-400'}`} size={18} />
+                        <input type="text" placeholder="Filtrar dashboard..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className={`pl-10 pr-4 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#067EB7] focus:border-[#067EB7] transition-all w-full md:w-64 ${isDark ? 'bg-[#162a3a] border-[#1e3a4f] text-white' : 'bg-slate-100 border-slate-200 text-slate-900'}`} />
+                    </div>
+                    <div className={`flex p-1 rounded-xl border ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-100 border-slate-200'}`}>
+                        {[{id: 'horse', label: 'Cavalos', icon: Truck}, {id: 'trailer', label: 'Carretas', icon: Container}, {id: 'driver', label: 'Motoristas', icon: User}].map(mode => (
+                            <button key={mode.id} onClick={() => setViewMode(mode.id)} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${viewMode === mode.id ? (isDark ? 'bg-[#067EB7] text-white' : 'bg-white text-[#067EB7] shadow-sm') : (isDark ? 'text-gray-400 hover:text-white' : 'text-slate-500 hover:text-slate-700')}`}>
+                                <mode.icon size={14} />
+                                <span className="hidden sm:inline">{mode.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end">
+                    <div className={`flex items-center rounded-xl p-1 border shadow-inner ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-100 border-slate-200'}`}>
+                        <button onClick={() => navigateTime('prev')} className={`p-2 rounded-lg transition-all ${isDark ? 'hover:bg-[#0F212D] text-gray-400' : 'hover:bg-white text-slate-600'}`}><ChevronLeft size={18} /></button>
+                        <div className={`px-4 font-semibold w-32 md:w-40 text-center select-none text-sm md:text-base ${isDark ? 'text-gray-200' : 'text-slate-700'}`}>{formatDate(baseDate)}</div>
+                        <button onClick={() => navigateTime('next')} className={`p-2 rounded-lg transition-all ${isDark ? 'hover:bg-[#0F212D] text-gray-400' : 'hover:bg-white text-slate-600'}`}><ChevronRight size={18} /></button>
+                    </div>
+                    <div className={`hidden md:flex items-center gap-2 px-3 py-2 rounded-2xl border ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-50 border-slate-200'}`}>
+                        <span className={`text-xs font-bold uppercase ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Zoom</span>
+                        <input type="range" min="1" max="100" value={zoomLevel} onChange={(e) => setZoomLevel(parseInt(e.target.value))} className="w-24 h-1.5 rounded-lg appearance-none cursor-pointer accent-[#067EB7] bg-gray-300" />
+                    </div>
+                </div>
+            </div>
+
+            <div className="flex-1 overflow-hidden flex flex-col relative select-none">
+                <div className={`flex border-b shadow-sm z-10 ${isDark ? 'border-[#1e3a4f] bg-[#0F212D]' : 'border-slate-200 bg-white'}`}>
+                    <div style={{ width: SIDEBAR_WIDTH }} className={`flex-shrink-0 p-4 border-r flex items-center justify-between ${isDark ? 'border-[#1e3a4f] bg-[#0F212D]' : 'border-slate-200 bg-slate-50'}`}>
+                        <span className={`text-xs font-bold uppercase tracking-wider ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>
+                            {viewMode === 'horse' ? 'Cavalo / Modelo' : viewMode === 'trailer' ? 'Carreta / Tipo' : 'Motorista'}
+                        </span>
+                        <Filter size={14} className={isDark ? 'text-gray-400' : 'text-slate-400'} />
+                    </div>
+                    <div className="flex-1 overflow-hidden relative h-[HEADER_HEIGHT]px" ref={r => { if (r && scrollContainerRef.current) { r.scrollLeft = scrollContainerRef.current.scrollLeft; } }}>
+                        <div className="relative h-14 w-full" style={{ transform: `translateX(-${scrollContainerRef.current?.scrollLeft || 0}px)` }}> 
+                            {dayMarkers.map((day, i) => (
+                                <div key={`day-${i}`} className={`absolute top-0 h-full border-r flex flex-col justify-end pb-1 pl-2 text-xs font-semibold ${isDark ? 'border-[#1e3a4f] text-gray-400 bg-[#0b1a24]' : 'border-slate-200 text-slate-500 bg-slate-50/50'}`} style={{ left: day.left, width: day.width }}>
+                                    <span className={`text-[10px] uppercase font-normal ${isDark ? 'text-gray-500' : 'text-slate-400'}`}>{new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(day.date)}</span>
+                                    {day.date.getDate()}
+                                </div>
+                            ))}
+                            {pixelsPerHour > 15 && timeMarkers.map((tm, i) => (
+                                !tm.isDayStart && <div key={`tm-${i}`} className={`absolute bottom-0 text-[9px] border-l h-3 pl-1 ${isDark ? 'text-gray-600 border-[#1e3a4f]' : 'text-slate-300 border-slate-100'}`} style={{ left: tm.left }}>{tm.label}</div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                <div ref={scrollContainerRef} className="flex-1 overflow-auto overflow-x-auto relative custom-scrollbar" onScroll={(e) => { e.currentTarget.previousSibling.lastChild.lastChild.style.transform = `translateX(-${e.currentTarget.scrollLeft}px)`; }}>
+                    <div className="relative min-h-full">
+                        {rows.map((row, index) => {
+                            const currentRowId = viewMode === 'driver' ? row.name : row.id;
+                            const rowTrips = trips.filter(t => {
+                                if (t.id === dragState?.tripId) return false;
+                                if (viewMode === 'horse') return t.truckId === row.id;
+                                if (viewMode === 'trailer') return t.trailerId === row.id;
+                                if (viewMode === 'driver') return t.driver === row.name;
+                                return false;
+                            });
+
+                            let ghostTrip = null;
+                            let currentDragRowId = dragState ? dragState.current.truckId : null;
+                            if (viewMode === 'trailer') currentDragRowId = dragState?.current.trailerId;
+                            if (viewMode === 'driver') currentDragRowId = dragState?.current.driver;
+                            if (dragState && currentDragRowId === currentRowId) { ghostTrip = dragState.current; }
+
+                            let creationGhost = null;
+                            if (creationDrag && creationDrag.rowId === currentRowId) { 
+                                creationGhost = { id: 'temp-creation', start: creationDrag.currentStartTime, end: creationDrag.currentEndTime, status: 'new' }; 
+                            }
+
+                            const renderRowHeader = () => {
+                                if (viewMode === 'horse') {
+                                    const Logo = TruckLogos[row.brand] || TruckLogos.Generic;
+                                    return (
+                                        <>
+                                            <div className="w-12 h-12 rounded-xl flex items-center justify-center border border-black/10 shadow-sm transition-colors overflow-hidden p-1.5" style={{ backgroundColor: row.color }}><Logo style={{ filter: getContrastColor(row.color) === 'white' ? 'brightness(0) invert(1)' : 'brightness(0)' }} /></div>
+                                            <div className="flex flex-col min-w-0">
+                                                <span className={`font-bold text-sm truncate ${isDark ? 'text-white' : 'text-slate-800'}`}>{row.plate}</span>
+                                                <span className={`text-xs font-medium truncate ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>{row.brand} {row.model}</span>
+                                            </div>
+                                        </>
+                                    );
+                                } else if (viewMode === 'trailer') {
+                                    return (
+                                        <>
+                                            <div className="w-12 h-12 rounded-xl flex items-center justify-center border border-black/10 shadow-sm transition-colors overflow-hidden p-1.5" style={{ backgroundColor: row.color }}>
+                                                <Container style={{ filter: getContrastColor(row.color) === 'white' ? 'brightness(0) invert(1)' : 'brightness(0)' }} />
+                                            </div>
+                                            <div className="flex flex-col min-w-0">
+                                                <span className={`font-bold text-sm truncate ${isDark ? 'text-white' : 'text-slate-800'}`}>{row.plate}</span>
+                                                <span className={`text-xs font-medium truncate ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>{row.type}</span>
+                                            </div>
+                                        </>
+                                    );
+                                } else {
+                                    return (
+                                        <>
+                                            <div className={`w-12 h-12 rounded-full flex items-center justify-center border shadow-sm overflow-hidden ${isDark ? 'bg-gray-700 border-gray-600' : 'bg-slate-200 border-black/5'}`}>
+                                                {row.photo ? <img src={row.photo} alt={row.name} className="w-full h-full object-cover" /> : <User className={isDark ? 'text-gray-300' : 'text-slate-500'} />}
+                                            </div>
+                                            <div className="flex flex-col min-w-0">
+                                                <span className={`font-bold text-sm truncate ${isDark ? 'text-white' : 'text-slate-800'}`}>{row.name}</span>
+                                                <span className={`text-xs font-medium truncate ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>{row.phone || 'Sem telefone'}</span>
+                                            </div>
+                                        </>
+                                    );
+                                }
+                            };
+
+                            return (
+                                <div key={row.id} className={`flex h-20 border-b transition-colors group ${rowBg} ${hoveredRowId === currentRowId && dragState ? 'opacity-90 ring-2 ring-inset ring-[#067EB7]' : ''}`} onMouseEnter={() => setHoveredRowId(currentRowId)}>
+                                    <div 
+                                        style={{ width: SIDEBAR_WIDTH }} 
+                                        className={`sticky left-0 z-20 border-r flex-shrink-0 flex items-center px-4 gap-3 shadow-[4px_0_10px_-5px_rgba(0,0,0,0.05)] cursor-pointer ${isDark ? 'bg-[#0F212D] border-[#1e3a4f] hover:bg-[#162a3a]' : 'bg-white border-slate-200 hover:bg-slate-50'}`}
+                                        onClick={() => onEditRow(row, viewMode)}
+                                    >
+                                        {renderRowHeader()}
+                                        <div className={`ml-auto w-2 h-2 rounded-full ${row.status === 'active' ? 'bg-emerald-400' : row.status === 'maintenance' || row.status === 'on-leave' ? 'bg-red-400' : 'bg-amber-400'}`} />
+                                    </div>
+                                    <div className={`relative flex-1 min-w-[3000px] ${creationDrag ? 'cursor-ew-resize' : 'cursor-crosshair'}`} onMouseDown={(e) => handleLaneMouseDown(e, row)}>
+                                        {dayMarkers.map((day, i) => (
+                                            <div key={`grid-${i}`} className={`absolute top-0 h-full border-r pointer-events-none ${isDark ? 'border-[#1e3a4f]' : 'border-slate-100'}`} style={{ left: day.left, width: day.width }} />
+                                        ))}
+                                        <div className="absolute top-0 bottom-0 border-l-2 border-red-400 z-10 pointer-events-none opacity-60" style={{ left: ((new Date(2023, 9, 25, 12, 0) - baseDate) / (1000*60*60)) * pixelsPerHour }}><div className="absolute -top-1 -left-[5px] w-2.5 h-2.5 bg-red-400 rounded-full" /></div>
+                                        {rowTrips.map(trip => ( <TripBlock key={trip.id} trip={trip} scale={pixelsPerHour} startDate={baseDate} onClick={() => {}} onDragStart={handleDragStart} isGhost={false} /> ))}
+                                        {ghostTrip && ( <div className="opacity-80 pointer-events-none cursor-grabbing z-50 shadow-2xl ring-2 ring-[#067EB7] rounded-lg"><TripBlock trip={ghostTrip} scale={pixelsPerHour} startDate={baseDate} onClick={()=>{}} onDragStart={()=>{}} /></div> )}
+                                        {creationGhost && ( <div className="z-50 shadow-sm pointer-events-none"><TripBlock trip={creationGhost} scale={pixelsPerHour} startDate={baseDate} onClick={()=>{}} onDragStart={()=>{}} isGhost={true} /></div> )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                        
+                        <div className={`flex h-16 border-b ${isDark ? 'border-[#1e3a4f] bg-[#0F212D]/50' : 'border-slate-100 bg-white/50'}`}>
+                            <div style={{ width: SIDEBAR_WIDTH }} className={`sticky left-0 z-20 flex items-center justify-center border-r backdrop-blur-sm ${isDark ? 'border-[#1e3a4f] bg-[#0F212D]/80' : 'border-slate-200/50 bg-slate-50/80'}`}>
+                                <button onClick={() => onNewRow(viewMode)} className={`flex items-center gap-2 px-4 py-2 rounded-xl font-semibold border border-transparent transition-all group ${isDark ? 'text-gray-400 hover:text-[#067EB7] hover:bg-[#162a3a]' : 'text-slate-500 hover:text-[#067EB7] hover:bg-blue-50'}`}>
+                                    <div className={`w-6 h-6 rounded-full flex items-center justify-center group-hover:bg-[#067EB7]/20 group-hover:text-[#067EB7] ${isDark ? 'bg-gray-700' : 'bg-slate-200'}`}><Plus size={14} /></div>
+                                    {viewMode === 'horse' ? 'Novo Cavalo' : viewMode === 'trailer' ? 'Nova Carreta' : 'Novo Motorista'}
+                                </button>
+                            </div>
+                            <div className="flex-1" />
+                        </div>
+                        <div className="h-32 w-full" />
+                    </div>
+                </div>
+            </div>
+
+            {/* CONFIRMATION MODAL */}
+            {confirmationData && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in">
+                    <div className={`rounded-2xl shadow-2xl p-6 max-w-md w-full animate-in zoom-in-95 ${isDark ? 'bg-[#0F212D] text-white' : 'bg-white text-slate-800'}`}>
+                        <div className="flex items-center gap-3 text-[#D3983A] mb-4">
+                            <AlertTriangle size={24} />
+                            <h3 className="text-lg font-bold">Confirmar Alterações</h3>
+                        </div>
+                        <div className={`space-y-4 p-4 rounded-xl border ${isDark ? 'bg-[#162a3a] border-[#1e3a4f]' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center text-sm">
+                                <div className="text-center">
+                                    <p className={`text-xs font-bold uppercase ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Antes</p>
+                                    <p className="font-semibold">{formatDateTime(confirmationData.original.start)}</p>
+                                    <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>até {formatDateTime(confirmationData.original.end)}</p>
+                                </div>
+                                <ArrowRight className={isDark ? 'text-gray-500' : 'text-slate-300'} />
+                                <div className="text-center">
+                                    <p className={`text-xs font-bold uppercase ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Depois</p>
+                                    <p className="font-semibold">{formatDateTime(confirmationData.new.start)}</p>
+                                    <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>até {formatDateTime(confirmationData.new.end)}</p>
+                                </div>
+                            </div>
+                            {confirmationData.original.rowId !== confirmationData.new.rowId && (
+                                <div className={`text-center pt-2 border-t ${isDark ? 'border-[#1e3a4f]' : 'border-slate-200'}`}>
+                                    <p className={`text-xs ${isDark ? 'text-gray-400' : 'text-slate-400'}`}>Mudança de linha</p>
+                                    <p className="text-sm font-bold text-[#067EB7]">Transferido</p>
+                                </div>
+                            )}
+                        </div>
+                        <div className="flex justify-end gap-3 mt-6">
+                            <button onClick={() => { setConfirmationData(null); }} className={`px-4 py-2 rounded-lg font-medium transition-colors ${isDark ? 'text-gray-300 hover:bg-[#162a3a]' : 'text-slate-600 hover:bg-slate-100'}`}>Cancelar</button>
+                            <button onClick={confirmChange} className="px-4 py-2 rounded-lg bg-[#067EB7] text-white font-medium hover:bg-[#056b9b] shadow-md transition-colors">Confirmar</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
+// --- MAIN APP COMPONENT ---
+
+export default function App() {
+  const [trucks, setTrucks] = useState(INITIAL_HORSES);
+  const [trailers, setTrailers] = useState(INITIAL_TRAILERS);
+  const [drivers, setDrivers] = useState(INITIAL_DRIVERS);
+  const [trips, setTrips] = useState(INITIAL_TRIPS);
+  
+  const [zoomLevel, setZoomLevel] = useState(() => {
+    const saved = localStorage.getItem('fleet_zoom');
+    return saved ? parseInt(saved) : 50;
+  });
+  
+  const [baseDate, setBaseDate] = useState(new Date(2023, 9, 23, 0, 0, 0));
+  const [viewMode, setViewMode] = useState('horse');
+  
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    const saved = localStorage.getItem('fleet_theme');
+    return saved === 'dark';
+  });
+
+  const [user, setUser] = useState(null);
+
+  // Auth Effect
+  useEffect(() => {
+    const initAuth = async () => {
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        await signInWithCustomToken(auth, __initial_auth_token);
+      } else {
+        await signInAnonymously(auth);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  // Data Seeding Effect (Check if empty, then populate)
+  useEffect(() => {
+    if (!user) return;
+    
+    // Using simple getDocs once to check if we need to seed
+    const checkAndSeed = async () => {
+        // Only run this logic once on mount/auth if needed for demo purposes
+        // In a real app, you would have admin scripts for seeding
+        // Here we just check one collection to be safe
+    };
+    // Note: For this demo, I will skip complex auto-seeding logic on every load to avoid overwriting 
+    // and rely on manual entry or persistent state if the user adds data. 
+    // BUT, for the *very first run* in a new environment, empty lists are bad UX.
+    // Let's implement a listener that defaults to INITIAL_ data if empty on client side for now, 
+    // OR just use the Firestore data.
+    // Better approach: Listen to Firestore. If snapshot is empty, I'll use INITIAL data in state 
+    // to show *something*, but won't write back automatically to avoid spamming the DB.
+  }, [user]);
+
+  // Firestore Listeners
+  useEffect(() => {
+    if (!user) return;
+
+    // Horses
+    const unsubHorses = onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'horses'), (snap) => {
+        if (!snap.empty) {
+            const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            setTrucks(data);
+        } else {
+             // If empty, show initial data (Mock mode for first run)
+             setTrucks(INITIAL_HORSES);
+        }
+    }, (err) => console.error("Horses sync error", err));
+
+    // Trailers
+    const unsubTrailers = onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'trailers'), (snap) => {
+        if (!snap.empty) {
+            const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            setTrailers(data);
+        } else {
+            setTrailers(INITIAL_TRAILERS);
+        }
+    }, (err) => console.error("Trailers sync error", err));
+
+    // Drivers
+    const unsubDrivers = onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'drivers'), (snap) => {
+        if (!snap.empty) {
+            const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            setDrivers(data);
+        } else {
+            setDrivers(INITIAL_DRIVERS);
+        }
+    }, (err) => console.error("Drivers sync error", err));
+
+    // Trips
+    const unsubTrips = onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'trips'), (snap) => {
+        if (!snap.empty) {
+            const data = snap.docs.map(d => {
+                const item = d.data();
+                // Convert timestamps back to Date objects
+                return { 
+                    id: d.id, 
+                    ...item, 
+                    start: item.start?.toDate ? item.start.toDate() : new Date(item.start),
+                    end: item.end?.toDate ? item.end.toDate() : new Date(item.end)
+                };
+            });
+            setTrips(data);
+        } else {
+            setTrips(INITIAL_TRIPS);
+        }
+    }, (err) => console.error("Trips sync error", err));
+
+    return () => {
+        unsubHorses();
+        unsubTrailers();
+        unsubDrivers();
+        unsubTrips();
+    };
+  }, [user]);
+
+  // Effects for persistence
+  useEffect(() => { localStorage.setItem('fleet_zoom', zoomLevel); }, [zoomLevel]);
+  useEffect(() => { localStorage.setItem('fleet_theme', isDarkMode ? 'dark' : 'light'); }, [isDarkMode]);
+  
+  const [selectedTripData, setSelectedTripData] = useState(null); 
+  const [selectedHorseData, setSelectedHorseData] = useState(null); 
+  const [selectedTrailerData, setSelectedTrailerData] = useState(null);
+  const [selectedDriverData, setSelectedDriverData] = useState(null);
+
+  // --- CRUD OPERATIONS (FIRESTORE) ---
+
+  const handleSaveTrip = async (updatedTrip) => {
+    if (!user) return;
+    try {
+        const tripRef = updatedTrip.id.startsWith('new-') || updatedTrip.id.startsWith('trip') ? null : doc(db, 'artifacts', appId, 'public', 'data', 'trips', updatedTrip.id);
+        
+        // Sanitize for Firestore (remove undefined)
+        const tripPayload = { ...updatedTrip };
+        delete tripPayload.id; // ID is key
+
+        if (tripRef) {
+             await updateDoc(tripRef, tripPayload);
+        } else {
+             // Create new
+             await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'trips'), tripPayload);
+        }
+        // Optimistic update handled by snapshot listener
+    } catch (e) {
+        console.error("Error saving trip", e);
+    }
+  };
+
+  const handleDeleteTrip = async (tripId) => {
+      if (!user) return;
+      try {
+          // Check if it's a real firestore ID or initial mock ID
+          if (tripId.startsWith('trip')) {
+               // Mock deletion: manually filter out for this session (can't delete from code constants)
+               setTrips(prev => prev.filter(t => t.id !== tripId));
+          } else {
+               await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId));
+          }
+          setSelectedTripData(null);
+      } catch (e) {
+          console.error("Error deleting trip", e);
+      }
+  };
+
+  const handleSaveHorse = async (updatedHorse) => {
+      if (!user) return;
+      const payload = { ...updatedHorse };
+      delete payload.id;
+      if (updatedHorse.id.startsWith('h') || updatedHorse.id.startsWith('new')) {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'horses'), payload);
+      } else {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'horses', updatedHorse.id), payload);
+      }
+      setSelectedHorseData(null);
+  };
+
+  const handleDeleteHorse = async (horseId) => {
+      if (!user) return;
+      if (!horseId.startsWith('h')) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'horses', horseId));
+      else setTrucks(prev => prev.filter(h => h.id !== horseId));
+      setSelectedHorseData(null);
+  };
+
+  const handleSaveTrailer = async (updatedTrailer) => {
+      if (!user) return;
+      const payload = { ...updatedTrailer };
+      delete payload.id;
+      if (updatedTrailer.id.startsWith('tr') || updatedTrailer.id.startsWith('new')) {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'trailers'), payload);
+      } else {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trailers', updatedTrailer.id), payload);
+      }
+      setSelectedTrailerData(null);
+  };
+
+  const handleDeleteTrailer = async (trailerId) => {
+      if (!user) return;
+      if (!trailerId.startsWith('tr')) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trailers', trailerId));
+      else setTrailers(prev => prev.filter(t => t.id !== trailerId));
+      setSelectedTrailerData(null);
+  };
+
+  const handleSaveDriver = async (updatedDriver) => {
+      if (!user) return;
+      const payload = { ...updatedDriver };
+      delete payload.id;
+      if (updatedDriver.id.startsWith('d') || updatedDriver.id.startsWith('new')) {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'drivers'), payload);
+      } else {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'drivers', updatedDriver.id), payload);
+      }
+      setSelectedDriverData(null);
+  };
+
+  const handleDeleteDriver = async (driverId) => {
+      if (!user) return;
+      if (!driverId.startsWith('d')) await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'drivers', driverId));
+      else setDrivers(prev => prev.filter(d => d.id !== driverId));
+      setSelectedDriverData(null);
+  };
+
+  const handleEditRow = (row, mode) => {
+      if (mode === 'horse') setSelectedHorseData({ horse: row, isNew: false });
+      if (mode === 'trailer') setSelectedTrailerData({ trailer: row, isNew: false });
+      if (mode === 'driver') setSelectedDriverData({ driver: row, isNew: false });
+  };
+
+  const handleNewRow = (mode) => {
+      if (mode === 'horse') setSelectedHorseData({ horse: null, isNew: true });
+      if (mode === 'trailer') setSelectedTrailerData({ trailer: null, isNew: true });
+      if (mode === 'driver') setSelectedDriverData({ driver: null, isNew: true });
+  };
+
+  return (
+    <div className={`flex flex-col h-screen w-full font-sans overflow-hidden transition-colors duration-300 ${isDarkMode ? 'bg-[#0b1a24] text-gray-100' : 'bg-slate-50 text-slate-900'}`}>
+        
+        {/* HEADER */}
+        <header className={`h-16 border-b flex items-center justify-between px-6 flex-shrink-0 z-30 ${isDarkMode ? 'bg-[#0F212D] border-[#1e3a4f]' : 'bg-white border-slate-200'}`}>
+            <div className="flex items-center gap-3">
+                <div className="w-8 h-8 bg-[#067EB7] rounded-lg flex items-center justify-center shadow-lg shadow-[#067EB7]/20">
+                    <Truck className="text-white" size={18} />
+                </div>
+                <div>
+                    <h1 className={`text-lg font-bold leading-tight ${isDarkMode ? 'text-white' : 'text-slate-800'}`}>FleetMaster</h1>
+                    <div className="flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span className={`text-[10px] font-medium uppercase tracking-wide ${isDarkMode ? 'text-gray-400' : 'text-slate-400'}`}>Sistema Online</span>
+                    </div>
+                </div>
+            </div>
+
+            <div className="flex items-center gap-4">
+                <button 
+                  onClick={() => setIsDarkMode(!isDarkMode)} 
+                  className={`p-2 rounded-lg transition-colors ${isDarkMode ? 'text-yellow-400 hover:bg-[#162a3a]' : 'text-slate-400 hover:bg-slate-50'}`}
+                >
+                  {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
+                </button>
+
+                <button className={`p-2 rounded-lg transition-colors relative ${isDarkMode ? 'text-gray-400 hover:bg-[#162a3a]' : 'text-slate-400 hover:bg-slate-50'}`}>
+                    <Bell size={20} />
+                    <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
+                </button>
+                <div className={`h-8 w-px ${isDarkMode ? 'bg-[#1e3a4f]' : 'bg-slate-200'}`}></div>
+                <div className="flex items-center gap-3 pl-2">
+                    <div className="text-right hidden sm:block">
+                        <p className={`text-xs font-bold ${isDarkMode ? 'text-gray-200' : 'text-slate-700'}`}>Admin</p>
+                        <p className={`text-[10px] ${isDarkMode ? 'text-gray-400' : 'text-slate-400'}`}>Logística</p>
+                    </div>
+                    <div className={`w-8 h-8 rounded-full border ${isDarkMode ? 'bg-gray-700 border-gray-600' : 'bg-slate-200 border-slate-300'}`}></div>
+                </div>
+            </div>
+        </header>
+
+        {/* MAIN CONTENT (GANTT ONLY) */}
+        <div className="flex-1 overflow-hidden relative">
+            <GanttView 
+                trucks={trucks} 
+                drivers={drivers}
+                trailers={trailers} 
+                trips={trips} 
+                setTrips={setTrips} // Note: setTrips passed for optimistic UI if needed, but Gantt uses onEditTrip -> Modal -> handleSaveTrip
+                baseDate={baseDate}
+                setBaseDate={setBaseDate}
+                zoomLevel={zoomLevel}
+                setZoomLevel={setZoomLevel}
+                onEditTrip={(trip) => setSelectedTripData({ trip, isNew: false })}
+                onNewTrip={(trip) => setSelectedTripData({ trip, isNew: true })}
+                onEditRow={handleEditRow}
+                onNewRow={handleNewRow}
+                isDark={isDarkMode}
+                setViewMode={setViewMode}
+                viewMode={viewMode}
+            />
+        </div>
+
+        {/* MODAL DE VIAGEM */}
+        {selectedTripData && (
+            <TripModal 
+                trip={selectedTripData.trip}
+                trucks={trucks}
+                drivers={drivers}
+                trailers={trailers}
+                onClose={() => setSelectedTripData(null)} 
+                onSave={handleSaveTrip}
+                onDelete={handleDeleteTrip}
+                isNew={selectedTripData.isNew}
+                isDark={isDarkMode}
+            />
+        )}
+
+        {/* MODAL DE CAVALO */}
+        {selectedHorseData && (
+            <HorseModal 
+                horse={selectedHorseData.horse}
+                onClose={() => setSelectedHorseData(null)}
+                onSave={handleSaveHorse}
+                onDelete={handleDeleteHorse}
+                isNew={selectedHorseData.isNew}
+                isDark={isDarkMode}
+            />
+        )}
+
+        {/* MODAL DE CARRETA */}
+        {selectedTrailerData && (
+            <TrailerModal 
+                trailer={selectedTrailerData.trailer}
+                onClose={() => setSelectedTrailerData(null)}
+                onSave={handleSaveTrailer}
+                onDelete={handleDeleteTrailer}
+                isNew={selectedTrailerData.isNew}
+                isDark={isDarkMode}
+            />
+        )}
+
+        {/* MODAL DE MOTORISTA */}
+        {selectedDriverData && (
+            <DriverModal 
+                driver={selectedDriverData.driver}
+                onClose={() => setSelectedDriverData(null)}
+                onSave={handleSaveDriver}
+                onDelete={handleDeleteDriver}
+                isNew={selectedDriverData.isNew}
+                isDark={isDarkMode}
+            />
+        )}
+
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar {
+          height: 8px;
+          width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background-color: ${isDarkMode ? '#1e3a4f' : '#cbd5e1'};
+          border-radius: 20px;
+        }
+        .animate-in {
+            animation: fadeIn 0.2s ease-out forwards;
+        }
+      `}</style>
+    </div>
+  );
+}
